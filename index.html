@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>QR Code Generator</title>
+<script src="https://unpkg.com/qr-code-styling@1.6.0-rc.1/lib/qr-code-styling.js"></script>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: system-ui, sans-serif; background: #f1f5f9; color: #0f172a; display: flex; justify-content: center; padding: 32px 16px; }
+  .card { background: #fff; border-radius: 16px; box-shadow: 0 10px 30px rgba(0,0,0,.08); padding: 28px; max-width: 760px; width: 100%; display: grid; grid-template-columns: 1fr 300px; gap: 28px; }
+  @media (max-width: 720px) { .card { grid-template-columns: 1fr; } }
+  h1 { margin: 0 0 16px; font-size: 1.5rem; }
+  label { display: block; font-weight: 600; margin: 16px 0 6px; font-size: .9rem; }
+  input[type=url], input[type=text] { width: 100%; padding: 10px 12px; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 1rem; }
+  .logos { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; }
+  .logo-btn { border: 2px solid #e2e8f0; background: #fff; border-radius: 10px; padding: 8px; cursor: pointer; aspect-ratio: 1; display: flex; align-items: center; justify-content: center; }
+  .logo-btn img { width: 100%; height: 100%; object-fit: contain; }
+  .logo-btn.active { border-color: #2563eb; background: #eff6ff; }
+  .logo-btn.none { font-size: .75rem; color: #64748b; }
+  .row { display: flex; gap: 12px; align-items: center; }
+  input[type=color] { width: 44px; height: 32px; border: none; background: none; cursor: pointer; }
+  .preview { display: flex; flex-direction: column; align-items: center; gap: 12px; }
+  #qr { width: 280px; height: 280px; display: flex; align-items: center; justify-content: center; }
+  #qr canvas, #qr svg { max-width: 100%; }
+  button.dl { padding: 10px 16px; border: none; border-radius: 8px; background: #2563eb; color: #fff; font-weight: 600; cursor: pointer; }
+  button.dl.alt { background: #0f172a; }
+</style>
+</head>
+<body>
+<div class="card">
+  <div>
+    <h1>QR Code Generator</h1>
+    <label for="url">Link</label>
+    <input id="url" type="url" placeholder="https://example.com" value="https://example.com">
+
+    <label>Logo</label>
+    <div class="logos" id="logos"></div>
+
+    <label>Or upload your own logo</label>
+    <input id="upload" type="file" accept="image/*">
+
+    <label>Colors</label>
+    <div class="row">
+      <span>Dots</span><input id="fg" type="color" value="#000000">
+      <span>Background</span><input id="bg" type="color" value="#ffffff">
+      <label style="margin:0;font-weight:400"><input id="brand" type="checkbox" checked> Use brand color</label>
+    </div>
+  </div>
+
+  <div class="preview">
+    <div id="qr"></div>
+    <div class="row">
+      <button class="dl" data-ext="png">Download PNG</button>
+      <button class="dl alt" data-ext="svg">SVG</button>
+    </div>
+  </div>
+</div>
+
+<script>
+  const SOCIALS = [
+    { id: 'none', name: 'None' },
+    { id: 'facebook', name: 'Facebook', color: '#0866FF' },
+    { id: 'linkedin', name: 'LinkedIn', color: '#0A66C2', path: 'M20.447 20.452h-3.554v-5.569c0-1.328-.027-3.037-1.852-3.037-1.853 0-2.136 1.445-2.136 2.939v5.667H9.351V9h3.414v1.561h.046c.477-.9 1.637-1.85 3.37-1.85 3.601 0 4.267 2.37 4.267 5.455v6.286zM5.337 7.433c-1.144 0-2.063-.926-2.063-2.065 0-1.138.92-2.063 2.063-2.063 1.14 0 2.064.925 2.064 2.063 0 1.139-.925 2.065-2.064 2.065zm1.782 13.019H3.555V9h3.564v11.452zM22.225 0H1.771C.792 0 0 .774 0 1.729v20.542C0 23.227.792 24 1.771 24h20.451C23.2 24 24 23.227 24 22.271V1.729C24 .774 23.2 0 22.222 0h.003z' },
+    { id: 'instagram', name: 'Instagram', color: '#E4405F' },
+    { id: 'x', name: 'X', color: '#000000' },
+    { id: 'youtube', name: 'YouTube', color: '#FF0000' },
+    { id: 'tiktok', name: 'TikTok', color: '#000000' },
+    { id: 'whatsapp', name: 'WhatsApp', color: '#25D366' },
+    { id: 'telegram', name: 'Telegram', color: '#26A5E4' },
+    { id: 'github', name: 'GitHub', color: '#181717' },
+    { id: 'reddit', name: 'Reddit', color: '#FF4500' },
+    { id: 'discord', name: 'Discord', color: '#5865F2' },
+    { id: 'snapchat', name: 'Snapchat', color: '#FFFC00' },
+    { id: 'pinterest', name: 'Pinterest', color: '#BD081C' },
+    { id: 'spotify', name: 'Spotify', color: '#1ED760' },
+    { id: 'twitch', name: 'Twitch', color: '#9146FF' },
+  ];
+  const iconUrl = (s) => s.path
+    ? 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="256" height="256"><path fill="${s.color}" d="${s.path}"/></svg>`)
+    : `https://cdn.simpleicons.org/${s.id}/${s.color.slice(1)}`;
+
+  const $ = (id) => document.getElementById(id);
+  let current = SOCIALS[0];
+  let customLogo = null;
+
+  const qr = new QRCodeStyling({
+    width: 280, height: 280, type: 'canvas',
+    data: $('url').value,
+    qrOptions: { errorCorrectionLevel: 'H' },
+    dotsOptions: { type: 'rounded', color: '#000000' },
+    cornersSquareOptions: { type: 'extra-rounded' },
+    backgroundOptions: { color: '#ffffff' },
+    imageOptions: { crossOrigin: 'anonymous', margin: 6, imageSize: 0.35, hideBackgroundDots: true },
+  });
+  qr.append($('qr'));
+
+  function update() {
+    const useBrand = $('brand').checked && current.color && !customLogo;
+    qr.update({
+      data: $('url').value.trim() || ' ',
+      image: customLogo || (current.id === 'none' ? '' : iconUrl(current)),
+      dotsOptions: { type: 'rounded', color: useBrand && current.color !== '#FFFC00' ? current.color : $('fg').value },
+      backgroundOptions: { color: $('bg').value },
+    });
+  }
+
+  SOCIALS.forEach((s) => {
+    const b = document.createElement('button');
+    b.className = 'logo-btn' + (s.id === 'none' ? ' none active' : '');
+    b.title = s.name;
+    b.innerHTML = s.id === 'none' ? 'None' : `<img src="${iconUrl(s)}" alt="${s.name}">`;
+    b.onclick = () => {
+      document.querySelectorAll('.logo-btn').forEach((x) => x.classList.remove('active'));
+      b.classList.add('active');
+      current = s; customLogo = null; $('upload').value = '';
+      update();
+    };
+    $('logos').appendChild(b);
+  });
+
+  $('upload').onchange = (e) => {
+    const f = e.target.files[0];
+    if (!f) return;
+    const r = new FileReader();
+    r.onload = () => {
+      customLogo = r.result;
+      document.querySelectorAll('.logo-btn').forEach((x) => x.classList.remove('active'));
+      update();
+    };
+    r.readAsDataURL(f);
+  };
+
+  ['url', 'fg', 'bg', 'brand'].forEach((id) => $(id).addEventListener('input', update));
+  document.querySelectorAll('button.dl').forEach((b) =>
+    b.onclick = () => qr.download({ name: 'qr-code', extension: b.dataset.ext }));
+</script>
+</body>
+</html>
